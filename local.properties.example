@@ -1,0 +1,9 @@
+# Copy this file to local.properties and set your Android SDK path and Appwrite config
+sdk.dir=C\:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
+
+APPWRITE_ENDPOINT=https://sgp.cloud.appwrite.io/v1
+APPWRITE_PROJECT_ID=YOUR_APPWRITE_PROJECT_ID
+APPWRITE_DATABASE_ID=papernote_db
+APPWRITE_FOLDERS_COLLECTION_ID=folders
+APPWRITE_NOTES_COLLECTION_ID=notes
+APPWRITE_BUCKET_ID=note_attachments
