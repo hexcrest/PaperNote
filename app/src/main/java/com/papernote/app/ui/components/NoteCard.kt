@@ -22,11 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -65,7 +67,10 @@ fun NoteCard(
     folderName: String?,
     themeMode: ThemeMode,
     isTrashMode: Boolean,
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
     onClick: () -> Unit,
+    onLongPress: () -> Unit = {},
     onTogglePin: () -> Unit,
     onMoveToTrash: () -> Unit,
     onRestore: () -> Unit,
@@ -82,10 +87,10 @@ fun NoteCard(
     }
 
     val cardColor = if (isDark) note.color.darkColor else note.color.lightColor
-    val borderColor = if (note.color == NoteColor.DEFAULT) {
-        MaterialTheme.colorScheme.outlineVariant
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val borderStroke = when {
+        isSelected -> BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary)
+        note.color == NoteColor.DEFAULT -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
     }
 
     Box(modifier = modifier) {
@@ -98,16 +103,16 @@ fun NoteCard(
                     onClick = onClick,
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        showMenu = true
+                        onLongPress()
                     }
                 ),
             shape = RoundedCornerShape(18.dp),
             color = cardColor,
-            border = BorderStroke(1.dp, borderColor),
+            border = borderStroke,
             tonalElevation = if (isDark) 1.dp else 0.dp
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                // Header row with title + Pin / Lock icons
+                // Header row with title + Pin / Lock / Selection badge icons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -142,6 +147,14 @@ fun NoteCard(
                                 contentDescription = "Pinned",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        if (isSelectionMode) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                contentDescription = if (isSelected) "Selected" else "Not selected",
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }

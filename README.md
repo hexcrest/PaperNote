@@ -33,7 +33,7 @@ PaperNote is built for people who want **Apple Notes' calm paper typography and 
 | Category | Highlights |
 |---|---|
 | **Design & Themes** | Warm paper light mode (`#FAF9F6`), deep OLED dark mode (`#000000`), rounded translucent search bar, spring animations, and subtle haptic feedback |
-| **Organization** | Custom & smart folders (*All Notes*, *Pinned*, *Personal*, *Work*, *Recently Deleted*) with live counts, 2-column masonry grid / 1-column list toggle, `#labels`, and 7 color tags |
+| **Organization** | Custom & smart folders (*All Notes*, *Pinned*, *Personal*, *Work*, *Recently Deleted*) with live counts, 2-column masonry grid / 1-column list toggle, `#labels`, 7 color tags, and **bulk multi-select actions** (pin, recolor, move folder, trash/restore/delete) |
 | **Rich Note Editor** | Live-styled rich text (`H1`, `H2`, Bold, Italic, Underline, Strikethrough, Bullet & Numbered lists) |
 | **Smart Checklists** | Interactive swipe-to-dismiss checklist items with checked items sliding smoothly to the bottom |
 | **Media & Sketches** | Camera capture, gallery image picker, AAC voice memo recorder/player, and a built-in freehand drawing canvas with multi-color ink & brush sizes |

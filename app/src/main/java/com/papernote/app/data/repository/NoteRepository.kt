@@ -10,6 +10,7 @@ import com.papernote.app.data.local.toEntity
 import com.papernote.app.data.remote.AppwriteSyncRepository
 import com.papernote.app.domain.model.Folder
 import com.papernote.app.domain.model.Note
+import com.papernote.app.domain.model.NoteColor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.File
@@ -147,6 +148,50 @@ class NoteRepository @Inject constructor(
         val trashed = noteDao.getAllNotesSnapshot().filter { it.isTrashed }
         for (entity in trashed) {
             deleteForever(entity.id)
+        }
+    }
+
+    suspend fun bulkSetPinned(noteIds: Set<String>, pinned: Boolean) {
+        bulkTransformNotes(noteIds) { it.copy(isPinned = pinned) }
+    }
+
+    suspend fun bulkSetColor(noteIds: Set<String>, color: NoteColor) {
+        bulkTransformNotes(noteIds) { it.copy(color = color) }
+    }
+
+    suspend fun bulkMoveToFolder(noteIds: Set<String>, folderId: String?) {
+        bulkTransformNotes(noteIds) { it.copy(folderId = folderId) }
+    }
+
+    suspend fun bulkMoveToTrash(noteIds: Set<String>) {
+        val now = System.currentTimeMillis()
+        bulkTransformNotes(noteIds) {
+            it.copy(isTrashed = true, trashedAt = now, isPinned = false, reminderAt = null)
+        }
+    }
+
+    suspend fun bulkRestoreFromTrash(noteIds: Set<String>) {
+        bulkTransformNotes(noteIds) {
+            it.copy(isTrashed = false, trashedAt = null)
+        }
+    }
+
+    suspend fun bulkDeleteForever(noteIds: Set<String>) {
+        for (id in noteIds) {
+            deleteForever(id)
+        }
+    }
+
+    private suspend fun bulkTransformNotes(noteIds: Set<String>, transform: (Note) -> Note) {
+        if (noteIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val entities = noteIds.mapNotNull { id ->
+            val domain = getNoteById(id) ?: return@mapNotNull null
+            NoteJsonMapper.toEntity(transform(domain).copy(updatedAt = now, isDirty = true))
+        }
+        if (entities.isNotEmpty()) {
+            noteDao.upsertAll(entities)
+            syncRepository.enqueueBackgroundSync()
         }
     }
 

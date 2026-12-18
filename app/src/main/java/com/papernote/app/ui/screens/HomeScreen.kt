@@ -1,9 +1,12 @@
 package com.papernote.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +33,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.Close
@@ -38,16 +43,19 @@ import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.WorkOutline
@@ -65,6 +73,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
@@ -107,6 +116,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    selectedNoteIds: Set<String>,
     userSession: UserSession,
     syncStatus: SyncStatusInfo,
     themeMode: ThemeMode,
@@ -129,6 +139,15 @@ fun HomeScreen(
     onRestoreFromTrash: (String) -> Unit,
     onDeleteForever: (String) -> Unit,
     onEmptyTrash: () -> Unit,
+    onToggleSelection: (String) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onBulkTogglePin: () -> Unit,
+    onBulkSetColor: (NoteColor) -> Unit,
+    onBulkMoveToFolder: (String?, String) -> Unit,
+    onBulkMoveToTrash: () -> Unit,
+    onBulkRestoreFromTrash: () -> Unit,
+    onBulkDeleteForever: () -> Unit,
     onOpenAuth: () -> Unit,
     onOpenSettings: () -> Unit,
     onVerifyPin: suspend (String) -> Boolean
@@ -137,9 +156,17 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    val isSelectionMode = selectedNoteIds.isNotEmpty()
+    BackHandler(enabled = isSelectionMode) {
+        onClearSelection()
+    }
+
     var showFiltersBar by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showEmptyTrashConfirm by remember { mutableStateOf(false) }
+    var showBulkColorDialog by remember { mutableStateOf(false) }
+    var showBulkFolderDialog by remember { mutableStateOf(false) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var lockedNoteToUnlock by remember { mutableStateOf<Note?>(null) }
     var pinError by remember { mutableStateOf<String?>(null) }
 
@@ -318,7 +345,7 @@ fun HomeScreen(
                         uiState.allLabels.forEach { label ->
                             NavigationDrawerItem(
                                 label = { Text("#$label") },
-                                icon = { Icon(Icons.Outlined.Label, contentDescription = null) },
+                                icon = { Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = null) },
                                 selected = uiState.selectedLabel == label,
                                 onClick = {
                                     onSelectFolder(FolderFilter.Smart(SmartFolder.ALL_NOTES))
@@ -346,7 +373,7 @@ fun HomeScreen(
     ) {
         Scaffold(
             floatingActionButton = {
-                if (!isTrashView) {
+                if (!isTrashView && !isSelectionMode) {
                     val activeFolderId = (uiState.folderFilter as? FolderFilter.Custom)?.folderId
                     Column(
                         horizontalAlignment = Alignment.End,
@@ -376,93 +403,149 @@ fun HomeScreen(
                     .statusBarsPadding()
                     .padding(bottom = padding.calculateBottomPadding())
             ) {
-                // Rounded translucent Apple Notes / Keep hybrid search pill
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                    tonalElevation = 1.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                    ) {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Outlined.Menu, contentDescription = "Open folders")
-                        }
-                        Icon(
-                            Icons.Outlined.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (uiState.searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Search $currentTitle...",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            BasicTextField(
-                                value = uiState.searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    color = MaterialTheme.colorScheme.onSurface
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        if (uiState.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Clear search")
-                            }
-                        }
-                        IconButton(onClick = { showFiltersBar = !showFiltersBar }) {
-                            Icon(
-                                Icons.Outlined.FilterList,
-                                contentDescription = "Filter notes",
-                                tint = if (uiState.selectedColor != null || uiState.selectedLabel != null || uiState.selectedAttachmentFilter != null) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                Crossfade(targetState = isSelectionMode, label = "TopBarMode") { selecting ->
+                    if (selecting) {
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            tonalElevation = 2.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                IconButton(onClick = onClearSelection) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Exit selection")
                                 }
-                            )
+                                Text(
+                                    text = "${selectedNoteIds.size} selected",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = onSelectAll) {
+                                    Icon(Icons.Outlined.SelectAll, contentDescription = "Select all")
+                                }
+                                if (!isTrashView) {
+                                    IconButton(onClick = onBulkTogglePin) {
+                                        Icon(Icons.Outlined.PushPin, contentDescription = "Pin or unpin selected")
+                                    }
+                                    IconButton(onClick = { showBulkColorDialog = true }) {
+                                        Icon(Icons.Outlined.Palette, contentDescription = "Change color")
+                                    }
+                                    IconButton(onClick = { showBulkFolderDialog = true }) {
+                                        Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = "Move to folder")
+                                    }
+                                    IconButton(onClick = onBulkMoveToTrash) {
+                                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Move to trash")
+                                    }
+                                } else {
+                                    IconButton(onClick = onBulkRestoreFromTrash) {
+                                        Icon(Icons.Outlined.RestoreFromTrash, contentDescription = "Restore selected")
+                                    }
+                                    IconButton(onClick = { showBulkDeleteConfirm = true }) {
+                                        Icon(
+                                            Icons.Outlined.DeleteForever,
+                                            contentDescription = "Delete selected forever",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        IconButton(onClick = onToggleLayoutMode) {
-                            Icon(
-                                if (uiState.layoutMode == LayoutMode.GRID) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
-                                contentDescription = "Toggle layout"
-                            )
-                        }
-                        IconButton(onClick = {
-                            if (userSession.isLoggedIn) onSyncNow() else onOpenAuth()
-                        }) {
-                            when {
-                                !userSession.isLoggedIn -> Icon(
-                                    Icons.Outlined.CloudOff,
-                                    contentDescription = "Sign in to sync",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        // Rounded translucent Apple Notes / Keep hybrid search pill
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(Icons.Outlined.Menu, contentDescription = "Open folders")
+                                }
+                                Icon(
+                                    Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                syncStatus.state == SyncState.SYNCING -> CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                syncStatus.state == SyncState.ERROR -> Icon(
-                                    Icons.Outlined.CloudSync,
-                                    contentDescription = "Retry sync",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                                else -> Icon(
-                                    Icons.Outlined.CloudDone,
-                                    contentDescription = "Synced",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                Spacer(Modifier.width(8.dp))
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (uiState.searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Search $currentTitle...",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = uiState.searchQuery,
+                                        onValueChange = onSearchQueryChange,
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                if (uiState.searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { onSearchQueryChange("") }) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                                    }
+                                }
+                                IconButton(onClick = { showFiltersBar = !showFiltersBar }) {
+                                    Icon(
+                                        Icons.Outlined.FilterList,
+                                        contentDescription = "Filter notes",
+                                        tint = if (uiState.selectedColor != null || uiState.selectedLabel != null || uiState.selectedAttachmentFilter != null) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                                IconButton(onClick = onToggleLayoutMode) {
+                                    Icon(
+                                        if (uiState.layoutMode == LayoutMode.GRID) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
+                                        contentDescription = "Toggle layout"
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    if (userSession.isLoggedIn) onSyncNow() else onOpenAuth()
+                                }) {
+                                    when {
+                                        !userSession.isLoggedIn -> Icon(
+                                            Icons.Outlined.CloudOff,
+                                            contentDescription = "Sign in to sync",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        syncStatus.state == SyncState.SYNCING -> CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        syncStatus.state == SyncState.ERROR -> Icon(
+                                            Icons.Outlined.CloudSync,
+                                            contentDescription = "Retry sync",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                        else -> Icon(
+                                            Icons.Outlined.CloudDone,
+                                            contentDescription = "Synced",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -593,7 +676,12 @@ fun HomeScreen(
                                     folderName = note.folderId?.let { folderNameMap[it] },
                                     themeMode = themeMode,
                                     isTrashMode = isTrashView,
-                                    onClick = { handleNoteClick(note) },
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = selectedNoteIds.contains(note.id),
+                                    onClick = {
+                                        if (isSelectionMode) onToggleSelection(note.id) else handleNoteClick(note)
+                                    },
+                                    onLongPress = { onToggleSelection(note.id) },
                                     onTogglePin = { onTogglePin(note.id) },
                                     onMoveToTrash = { onMoveToTrash(note.id) },
                                     onRestore = { onRestoreFromTrash(note.id) },
@@ -618,7 +706,12 @@ fun HomeScreen(
                                     folderName = note.folderId?.let { folderNameMap[it] },
                                     themeMode = themeMode,
                                     isTrashMode = isTrashView,
-                                    onClick = { handleNoteClick(note) },
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = selectedNoteIds.contains(note.id),
+                                    onClick = {
+                                        if (isSelectionMode) onToggleSelection(note.id) else handleNoteClick(note)
+                                    },
+                                    onLongPress = { onToggleSelection(note.id) },
                                     onTogglePin = { onTogglePin(note.id) },
                                     onMoveToTrash = { onMoveToTrash(note.id) },
                                     onRestore = { onRestoreFromTrash(note.id) },
@@ -674,6 +767,93 @@ fun HomeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEmptyTrashConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showBulkColorDialog) {
+        AlertDialog(
+            onDismissRequest = { showBulkColorDialog = false },
+            title = { Text("Color ${selectedNoteIds.size} Note(s)") },
+            text = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp)
+                ) {
+                    NoteColor.entries.forEach { color ->
+                        val swatch = if (isDark) color.darkColor else color.lightColor
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                    .clickable {
+                                        onBulkSetColor(color)
+                                        showBulkColorDialog = false
+                                    }
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(color.label, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBulkColorDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showBulkFolderDialog) {
+        AlertDialog(
+            onDismissRequest = { showBulkFolderDialog = false },
+            title = { Text("Move ${selectedNoteIds.size} Note(s)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            onBulkMoveToFolder(null, "All Notes")
+                            showBulkFolderDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("All Notes (No Folder)") }
+                    uiState.folders.forEach { folder ->
+                        OutlinedButton(
+                            onClick = {
+                                onBulkMoveToFolder(folder.id, folder.name)
+                                showBulkFolderDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(folder.name) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBulkFolderDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showBulkDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirm = false },
+            title = { Text("Delete Forever?") },
+            text = { Text("Permanently delete ${selectedNoteIds.size} selected note(s) from this device and Appwrite Cloud?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBulkDeleteConfirm = false
+                        onBulkDeleteForever()
+                    }
+                ) { Text("Delete Forever", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteConfirm = false }) { Text("Cancel") }
             }
         )
     }

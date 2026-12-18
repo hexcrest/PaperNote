@@ -46,6 +46,7 @@ class MainActivity : FragmentActivity() {
             PaperNoteTheme(themeMode = themeMode) {
                 val navController = rememberNavController()
                 val homeState by mainViewModel.homeUiState.collectAsStateWithLifecycle()
+                val selectedNoteIds by mainViewModel.selectedNoteIds.collectAsStateWithLifecycle()
                 val userSession by mainViewModel.userSession.collectAsStateWithLifecycle()
                 val syncStatus by mainViewModel.syncStatus.collectAsStateWithLifecycle()
                 val lastSyncedAt by mainViewModel.lastSyncedAt.collectAsStateWithLifecycle()
@@ -64,6 +65,7 @@ class MainActivity : FragmentActivity() {
                     composable("home") {
                         HomeScreen(
                             uiState = homeState,
+                            selectedNoteIds = selectedNoteIds,
                             userSession = userSession,
                             syncStatus = syncStatus,
                             themeMode = themeMode,
@@ -91,6 +93,15 @@ class MainActivity : FragmentActivity() {
                             onRestoreFromTrash = mainViewModel::restoreFromTrash,
                             onDeleteForever = mainViewModel::deleteForever,
                             onEmptyTrash = mainViewModel::emptyTrash,
+                            onToggleSelection = mainViewModel::toggleNoteSelection,
+                            onSelectAll = mainViewModel::selectAllVisibleNotes,
+                            onClearSelection = mainViewModel::clearSelection,
+                            onBulkTogglePin = mainViewModel::bulkTogglePin,
+                            onBulkSetColor = mainViewModel::bulkSetColor,
+                            onBulkMoveToFolder = mainViewModel::bulkMoveToFolder,
+                            onBulkMoveToTrash = mainViewModel::bulkMoveToTrash,
+                            onBulkRestoreFromTrash = mainViewModel::bulkRestoreFromTrash,
+                            onBulkDeleteForever = mainViewModel::bulkDeleteForever,
                             onOpenAuth = { navController.navigate("auth") },
                             onOpenSettings = { navController.navigate("settings") },
                             onVerifyPin = mainViewModel::verifyPin

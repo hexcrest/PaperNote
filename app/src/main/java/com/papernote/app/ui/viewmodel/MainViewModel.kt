@@ -79,6 +79,9 @@ class MainViewModel @Inject constructor(
     private val _selectedLabel = MutableStateFlow<String?>(null)
     private val _selectedAttachmentFilter = MutableStateFlow<AttachmentFilter?>(null)
 
+    private val _selectedNoteIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedNoteIds: StateFlow<Set<String>> = _selectedNoteIds.asStateFlow()
+
     private val _authLoading = MutableStateFlow(false)
     val authLoading: StateFlow<Boolean> = _authLoading.asStateFlow()
 
@@ -207,6 +210,25 @@ class MainViewModel @Inject constructor(
 
     fun selectFolder(filter: FolderFilter) {
         _folderFilter.value = filter
+        _selectedNoteIds.value = emptySet()
+    }
+
+    fun toggleNoteSelection(noteId: String) {
+        val current = _selectedNoteIds.value
+        _selectedNoteIds.value = if (current.contains(noteId)) current - noteId else current + noteId
+    }
+
+    fun selectAllVisibleNotes() {
+        val visibleIds = homeUiState.value.notes.map { it.id }.toSet()
+        _selectedNoteIds.value = if (_selectedNoteIds.value.size == visibleIds.size && visibleIds.isNotEmpty()) {
+            emptySet()
+        } else {
+            visibleIds
+        }
+    }
+
+    fun clearSelection() {
+        _selectedNoteIds.value = emptySet()
     }
 
     fun updateSearchQuery(query: String) {
@@ -394,6 +416,72 @@ class MainViewModel @Inject constructor(
     fun moveNoteToFolder(note: Note, folderId: String?) {
         viewModelScope.launch {
             repository.saveNote(note.copy(folderId = folderId))
+        }
+    }
+
+    fun bulkTogglePin() {
+        val ids = _selectedNoteIds.value
+        if (ids.isEmpty()) return
+        val selectedNotes = homeUiState.value.notes.filter { ids.contains(it.id) }
+        val targetPinned = !selectedNotes.all { it.isPinned }
+        viewModelScope.launch {
+            repository.bulkSetPinned(ids, targetPinned)
+            _selectedNoteIds.value = emptySet()
+            _toastEvents.tryEmit(
+                if (targetPinned) "Pinned ${ids.size} note(s)" else "Unpinned ${ids.size} note(s)"
+            )
+        }
+    }
+
+    fun bulkSetColor(color: NoteColor) {
+        val ids = _selectedNoteIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            repository.bulkSetColor(ids, color)
+            _selectedNoteIds.value = emptySet()
+            _toastEvents.tryEmit("Updated color for ${ids.size} note(s)")
+        }
+    }
+
+    fun bulkMoveToFolder(folderId: String?, folderName: String) {
+        val ids = _selectedNoteIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            repository.bulkMoveToFolder(ids, folderId)
+            _selectedNoteIds.value = emptySet()
+            _toastEvents.tryEmit("Moved ${ids.size} note(s) to $folderName")
+        }
+    }
+
+    fun bulkMoveToTrash() {
+        val ids = _selectedNoteIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { reminderScheduler.cancelReminder(it) }
+            repository.bulkMoveToTrash(ids)
+            _selectedNoteIds.value = emptySet()
+            _toastEvents.tryEmit("Moved ${ids.size} note(s) to Recently Deleted")
+        }
+    }
+
+    fun bulkRestoreFromTrash() {
+        val ids = _selectedNoteIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            repository.bulkRestoreFromTrash(ids)
+            _selectedNoteIds.value = emptySet()
+            _toastEvents.tryEmit("Restored ${ids.size} note(s)")
+        }
+    }
+
+    fun bulkDeleteForever() {
+        val ids = _selectedNoteIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { reminderScheduler.cancelReminder(it) }
+            repository.bulkDeleteForever(ids)
+            _selectedNoteIds.value = emptySet()
+            _toastEvents.tryEmit("Permanently deleted ${ids.size} note(s)")
         }
     }
 
