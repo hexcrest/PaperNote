@@ -5,10 +5,14 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -16,6 +20,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.papernote.app.reminder.ReminderScheduler
+import com.papernote.app.ui.components.AppUpdateDialog
 import com.papernote.app.ui.screens.AuthScreen
 import com.papernote.app.ui.screens.HomeScreen
 import com.papernote.app.ui.screens.NoteEditorScreen
@@ -23,6 +28,7 @@ import com.papernote.app.ui.screens.SettingsScreen
 import com.papernote.app.ui.theme.PaperNoteTheme
 import com.papernote.app.ui.viewmodel.MainViewModel
 import com.papernote.app.ui.viewmodel.NoteEditorViewModel
+import com.papernote.app.update.UpdateUiState
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -54,6 +60,21 @@ class MainActivity : FragmentActivity() {
                 val biometricEnabled by mainViewModel.biometricEnabled.collectAsStateWithLifecycle()
                 val authLoading by mainViewModel.authLoading.collectAsStateWithLifecycle()
                 val authError by mainViewModel.authError.collectAsStateWithLifecycle()
+                val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
+
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner, updateState) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            val ready = updateState as? UpdateUiState.ReadyToInstall
+                            if (ready != null && mainViewModel.canInstallPackages()) {
+                                mainViewModel.installDownloadedApk(ready.apkFile)
+                            }
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
 
                 LaunchedEffect(initialReminderNoteId) {
                     if (!initialReminderNoteId.isNullOrBlank()) {
@@ -183,6 +204,7 @@ class MainActivity : FragmentActivity() {
                         SettingsScreen(
                             userSession = userSession,
                             syncStatus = syncStatus,
+                            updateState = updateState,
                             lastSyncedAt = lastSyncedAt,
                             themeMode = themeMode,
                             hasPin = hasPin,
@@ -191,6 +213,7 @@ class MainActivity : FragmentActivity() {
                             onOpenAuth = { navController.navigate("auth") },
                             onLogout = { mainViewModel.logout(clearLocalCache = false) },
                             onSyncNow = mainViewModel::syncNow,
+                            onCheckForUpdates = mainViewModel::checkForUpdates,
                             onThemeChange = mainViewModel::setThemeMode,
                             onBiometricChange = mainViewModel::setBiometricEnabled,
                             onSetPin = mainViewModel::setPin,
@@ -201,6 +224,14 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 }
+
+                AppUpdateDialog(
+                    updateState = updateState,
+                    canInstallPackages = mainViewModel.canInstallPackages(),
+                    onDownloadAndInstall = mainViewModel::downloadAndInstallUpdate,
+                    onInstallApk = mainViewModel::installDownloadedApk,
+                    onDismiss = mainViewModel::dismissUpdatePrompt
+                )
             }
         }
     }

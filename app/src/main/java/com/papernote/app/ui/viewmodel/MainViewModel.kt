@@ -21,7 +21,11 @@ import com.papernote.app.domain.model.ThemeMode
 import com.papernote.app.domain.model.UserSession
 import com.papernote.app.reminder.ReminderScheduler
 import com.papernote.app.security.SecurityHelper
+import com.papernote.app.update.AppReleaseInfo
+import com.papernote.app.update.AppUpdateManager
+import com.papernote.app.update.UpdateUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,7 +74,8 @@ class MainViewModel @Inject constructor(
     private val clientManager: AppwriteClientManager,
     private val preferencesManager: PreferencesManager,
     private val backupManager: BackupManager,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val appUpdateManager: AppUpdateManager
 ) : ViewModel() {
 
     private val _folderFilter = MutableStateFlow<FolderFilter>(FolderFilter.Smart(SmartFolder.ALL_NOTES))
@@ -114,6 +119,8 @@ class MainViewModel @Inject constructor(
 
     val biometricEnabled: StateFlow<Boolean> = preferencesManager.biometricEnabledFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val updateState: StateFlow<UpdateUiState> = appUpdateManager.state
 
     val homeUiState: StateFlow<HomeUiState> = combine(
         repository.observeActiveNotes(),
@@ -205,6 +212,7 @@ class MainViewModel @Inject constructor(
             if (session.isLoggedIn) {
                 syncRepository.syncAll()
             }
+            appUpdateManager.checkForUpdates(silent = true)
         }
     }
 
@@ -532,5 +540,27 @@ class MainViewModel @Inject constructor(
                 .onSuccess { count -> _toastEvents.tryEmit("Exported $count notes to Markdown ZIP") }
                 .onFailure { _toastEvents.tryEmit("ZIP export failed: ${it.message}") }
         }
+    }
+
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            appUpdateManager.checkForUpdates(silent = false)
+        }
+    }
+
+    fun downloadAndInstallUpdate(release: AppReleaseInfo) {
+        viewModelScope.launch {
+            appUpdateManager.downloadAndInstall(release)
+        }
+    }
+
+    fun installDownloadedApk(apkFile: File) {
+        appUpdateManager.launchInstaller(apkFile)
+    }
+
+    fun canInstallPackages(): Boolean = appUpdateManager.canRequestPackageInstalls()
+
+    fun dismissUpdatePrompt() {
+        appUpdateManager.dismissPrompt()
     }
 }

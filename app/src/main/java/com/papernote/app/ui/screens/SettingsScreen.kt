@@ -19,10 +19,12 @@ import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,15 +43,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.papernote.app.BuildConfig
 import com.papernote.app.domain.model.SyncState
 import com.papernote.app.domain.model.SyncStatusInfo
 import com.papernote.app.domain.model.ThemeMode
 import com.papernote.app.domain.model.UserSession
 import com.papernote.app.ui.components.PinDialog
+import com.papernote.app.update.UpdateUiState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,6 +65,7 @@ import java.util.Locale
 fun SettingsScreen(
     userSession: UserSession,
     syncStatus: SyncStatusInfo,
+    updateState: UpdateUiState,
     lastSyncedAt: Long,
     themeMode: ThemeMode,
     hasPin: Boolean,
@@ -67,6 +74,7 @@ fun SettingsScreen(
     onOpenAuth: () -> Unit,
     onLogout: () -> Unit,
     onSyncNow: () -> Unit,
+    onCheckForUpdates: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onBiometricChange: (Boolean) -> Unit,
     onSetPin: (String) -> Unit,
@@ -235,6 +243,60 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.Outlined.Download, contentDescription = null)
                     Text("  Import Backup (.json)")
+                }
+            }
+
+            // App Updates (GitHub Releases)
+            SettingsCard(title = "App & Updates") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PaperNote v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val statusText = when (updateState) {
+                            is UpdateUiState.Checking -> "Checking GitHub Releases..."
+                            is UpdateUiState.UpToDate -> "You are on the latest version"
+                            is UpdateUiState.UpdateAvailable -> "v${updateState.release.versionName} is available"
+                            is UpdateUiState.Downloading -> "Downloading update..."
+                            is UpdateUiState.ReadyToInstall -> "Ready to install v${updateState.release.versionName}"
+                            is UpdateUiState.Error -> updateState.message
+                            UpdateUiState.Idle -> "Check GitHub for new releases"
+                        }
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (updateState is UpdateUiState.Error) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+                Button(
+                    onClick = onCheckForUpdates,
+                    enabled = updateState !is UpdateUiState.Checking && updateState !is UpdateUiState.Downloading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (updateState is UpdateUiState.Checking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Checking...")
+                    } else {
+                        Icon(Icons.Outlined.SystemUpdate, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Check for Updates")
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))

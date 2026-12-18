@@ -38,7 +38,7 @@ PaperNote is built for people who want **Apple Notes' calm paper typography and 
 | **Smart Checklists** | Interactive swipe-to-dismiss checklist items with checked items sliding smoothly to the bottom |
 | **Media & Sketches** | Camera capture, gallery image picker, AAC voice memo recorder/player, and a built-in freehand drawing canvas with multi-color ink & brush sizes |
 | **Privacy & Security** | Lock individual sensitive notes behind **Android BiometricPrompt** (fingerprint/face) or a salted SHA-256 **App PIN** |
-| **Utilities** | Instant full-text & filter search, 30-day Trash recovery, `AlarmManager` reminder notifications, and local **`.json` & Markdown `.zip`** backup export/import |
+| **Utilities** | Instant full-text & filter search, 30-day Trash recovery, `AlarmManager` reminder notifications, **in-app GitHub Release auto-updater** (checks, downloads with live progress & installs `PaperNote.apk`), and local **`.json` & Markdown `.zip`** backup export/import |
 
 ---
 
@@ -70,6 +70,7 @@ app/src/main/java/com/papernote/app/
 │   ├── screens/     # HomeScreen, NoteEditorScreen, AuthScreen, SettingsScreen
 │   ├── theme/       # Warm paper & OLED dark Material 3 theme
 │   └── viewmodel/   # MainViewModel, NoteEditorViewModel
+├── update/          # GitHub Releases API checker & APK auto-installer
 └── worker/          # NoteSyncWorker for background Appwrite sync
 ```
 
